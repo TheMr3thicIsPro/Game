@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dungeon Crawler</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Courier New', monospace;
+    color: #fff;
+    overflow: hidden;
+  }
+  #hud {
+    display: flex;
+    gap: 40px;
+    margin-bottom: 12px;
+    font-size: 18px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  #hud span { color: #aaa; }
+  #hud strong { color: #fff; }
+  canvas {
+    border: 2px solid #333;
+    display: block;
+    image-rendering: pixelated;
+  }
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+  }
+  #overlay h1 {
+    font-size: 52px;
+    letter-spacing: 6px;
+    color: #e00;
+    text-shadow: 0 0 20px #e00;
+  }
+  #overlay.start h1 { color: #fff; text-shadow: 0 0 20px #fff; }
+  #overlay p {
+    font-size: 18px;
+    color: #aaa;
+    letter-spacing: 2px;
+  }
+  #overlay .score-line {
+    font-size: 26px;
+    color: #ff0;
+    letter-spacing: 3px;
+  }
+  #overlay button {
+    margin-top: 10px;
+    padding: 14px 40px;
+    font-family: inherit;
+    font-size: 18px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    background: transparent;
+    border: 2px solid #fff;
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  #overlay button:hover { background: #fff; color: #000; }
+  #wave-announce {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 48px;
+    font-family: 'Courier New', monospace;
+    color: #f80;
+    text-shadow: 0 0 24px #f80;
+    letter-spacing: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div><span>Time </span><strong id="time-display">0s</strong></div>
+  <div><span>Wave </span><strong id="wave-display">1</strong></div>
+  <div><span>Enemies </span><strong id="enemy-display">0</strong></div>
+</div>
+<canvas id="canvas"></canvas>
+<div id="wave-announce"></div>
+
+<div id="overlay" class="start">
+  <h1>DUNGEON CRAWLER</h1>
+  <p>Move with WASD &bull; Survive the waves</p>
+  <p style="color:#555; font-size:14px">White = You &bull; Red = Enemies &bull; Gray = Rocks</p>
+  <button id="start-btn">START GAME</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const timeDisplay = document.getElementById('time-display');
+const waveDisplay = document.getElementById('wave-display');
+const enemyDisplay = document.getElementById('enemy-display');
+const waveAnnounce = document.getElementById('wave-announce');
+
+const TILE = 32;
+const COLS = 25;
+const ROWS = 20;
+const W = COLS * TILE;
+const H = ROWS * TILE;
+canvas.width = W;
+canvas.height = H;
+
+const PLAYER_SPEED = 3.2;
+const PLAYER_SIZE = 22;
+const ENEMY_SIZE = 20;
+const ROCK_SIZE = TILE - 4;
+const ENEMY_BASE_COUNT = 3;
+const WAVE_DURATION = 20000; // ms before next wave
+const ENEMY_BASE_SPEED = 1.3;
+
+let state = 'menu'; // menu | playing | dead
+let player, enemies, rocks, keys;
+let startTime, lastTime, elapsed, wave, waveTimer, waveEnemiesKilled;
+let animId;
+
+// ─── Utilities ───────────────────────────────────────────────────────────────
+
+function rand(min, max) { return Math.random() * (max - min) + min; }
+function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
+function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function isFreeOfRocks(x, y, size, rockList) {
+  for (const r of rockList) {
+    if (rectOverlap(x, y, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) return false;
+  }
+  return true;
+}
+
+function clampToArena(x, y, size) {
+  return {
+    x: Math.max(0, Math.min(W - size, x)),
+    y: Math.max(0, Math.min(H - size, y))
+  };
+}
+
+// Attempt to move entity by (dx,dy), sliding against rocks and walls
+function moveWithSlide(entity, dx, dy, size, rockList) {
+  let nx = entity.x + dx;
+  let ny = entity.y + dy;
+
+  // Wall clamp
+  nx = Math.max(0, Math.min(W - size, nx));
+  ny = Math.max(0, Math.min(H - size, ny));
+
+  // Try full move
+  let blocked = false;
+  for (const r of rockList) {
+    if (rectOverlap(nx, ny, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) {
+      blocked = true; break;
+    }
+  }
+  if (!blocked) { entity.x = nx; entity.y = ny; return; }
+
+  // Try x only
+  let bx = false;
+  for (const r of rockList) {
+    if (rectOverlap(nx, entity.y, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) {
+      bx = true; break;
+    }
+  }
+  if (!bx) { entity.x = nx; }
+
+  // Try y only
+  let by2 = false;
+  for (const r of rockList) {
+    if (rectOverlap(entity.x, ny, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) {
+      by2 = true; break;
+    }
+  }
+  if (!by2) { entity.y = ny; }
+}
+
+// ─── Spawn helpers ────────────────────────────────────────────────────────────
+
+function spawnRocks() {
+  const list = [];
+  const count = 40;
+  let attempts = 0;
+  while (list.length < count && attempts < 2000) {
+    attempts++;
+    const col = randInt(0, COLS - 1);
+    const row = randInt(0, ROWS - 1);
+    const x = col * TILE + 2;
+    const y = row * TILE + 2;
+    // Keep center clear for player spawn
+    if (Math.abs(col - Math.floor(COLS / 2)) < 3 && Math.abs(row - Math.floor(ROWS / 2)) < 3) continue;
+    // No overlap with existing rocks
+    if (!isFreeOfRocks(x, y, ROCK_SIZE, list)) continue;
+    list.push({ x, y });
+  }
+  return list;
+}
+
+function spawnEnemy(count, rockList, playerRef) {
+  const list = [];
+  const speed = ENEMY_BASE_SPEED + (wave - 1) * 0.15;
+  let attempts = 0;
+  while (list.length < count && attempts < 5000) {
+    attempts++;
+    const x = rand(0, W - ENEMY_SIZE);
+    const y = rand(0, H - ENEMY_SIZE);
+    // Must be far from player
+    const dx = x - playerRef.x;
+    const dy = y - playerRef.y;
+    if (Math.sqrt(dx * dx + dy * dy) < 180) continue;
+    if (!isFreeOfRocks(x, y, ENEMY_SIZE, rockList)) continue;
+    list.push({ x, y, speed });
+  }
+  return list;
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+
+function initGame() {
+  wave = 1;
+  waveTimer = 0;
+  waveEnemiesKilled = 0;
+  elapsed = 0;
+  keys = {};
+
+  player = {
+    x: W / 2 - PLAYER_SIZE / 2,
+    y: H / 2 - PLAYER_SIZE / 2
+  };
+
+  rocks = spawnRocks();
+  enemies = spawnEnemy(ENEMY_BASE_COUNT, rocks, player);
+
+  startTime = null;
+  lastTime = null;
+}
+
+// ─── Wave management ──────────────────────────────────────────────────────────
+
+function nextWave() {
+  wave++;
+  waveTimer = 0;
+  const count = ENEMY_BASE_COUNT + (wave - 1) * 2;
+  enemies = spawnEnemy(count, rocks, player);
+
+  waveAnnounce.textContent = `WAVE ${wave}`;
+  waveAnnounce.style.opacity = '1';
+  setTimeout(() => { waveAnnounce.style.opacity = '0'; }, 1400);
+}
+
+// ─── Game loop ────────────────────────────────────────────────────────────────
+
+function update(dt) {
+  // Player movement
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup'])    dy -= 1;
+  if (keys['s'] || keys['arrowdown'])  dy += 1;
+  if (keys['a'] || keys['arrowleft'])  dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+
+  if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
+  if (dx !== 0 || dy !== 0) {
+    moveWithSlide(player, dx * PLAYER_SPEED, dy * PLAYER_SPEED, PLAYER_SIZE, rocks);
+  }
+
+  // Enemy AI
+  for (const e of enemies) {
+    const ex = player.x - e.x;
+    const ey = player.y - e.y;
+    const dist = Math.sqrt(ex * ex + ey * ey);
+    if (dist > 0) {
+      const speed = e.speed * (1 + dt * 0.001 * 0.05); // very slight acceleration over time
+      moveWithSlide(e, (ex / dist) * speed, (ey / dist) * speed, ENEMY_SIZE, rocks);
+    }
+
+    // Collision with player
+    if (rectOverlap(player.x, player.y, PLAYER_SIZE, PLAYER_SIZE, e.x, e.y, ENEMY_SIZE, ENEMY_SIZE)) {
+      endGame();
+      return;
+    }
+  }
+
+  // Wave timer
+  waveTimer += dt;
+  if (waveTimer >= WAVE_DURATION) nextWave();
+
+  // HUD
+  elapsed += dt;
+  timeDisplay.textContent = Math.floor(elapsed / 1000) + 's';
+  waveDisplay.textContent = wave;
+  enemyDisplay.textContent = enemies.length;
+}
+
+function draw() {
+  // Background
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid lines (subtle)
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 1;
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath(); ctx.moveTo(c * TILE, 0); ctx.lineTo(c * TILE, H); ctx.stroke();
+  }
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath(); ctx.moveTo(0, r * TILE); ctx.lineTo(W, r * TILE); ctx.stroke();
+  }
+
+  // Rocks
+  for (const r of rocks) {
+    ctx.fillStyle = '#444';
+    ctx.fillRect(r.x, r.y, ROCK_SIZE, ROCK_SIZE);
+    // highlight edge
+    ctx.fillStyle = '#555';
+    ctx.fillRect(r.x, r.y, ROCK_SIZE, 3);
+    ctx.fillRect(r.x, r.y, 3, ROCK_SIZE);
+    ctx.fillStyle = '#333';
+    ctx.fillRect(r.x + ROCK_SIZE - 3, r.y, 3, ROCK_SIZE);
+    ctx.fillRect(r.x, r.y + ROCK_SIZE - 3, ROCK_SIZE, 3);
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    // glow
+    ctx.shadowColor = '#f00';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#cc0000';
+    ctx.fillRect(e.x, e.y, ENEMY_SIZE, ENEMY_SIZE);
+    ctx.fillStyle = '#ff4444';
+    ctx.fillRect(e.x + 2, e.y + 2, ENEMY_SIZE - 4, 4); // "eye" stripe
+    ctx.shadowBlur = 0;
+  }
+
+  // Player
+  ctx.shadowColor = '#fff';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(player.x, player.y, PLAYER_SIZE, PLAYER_SIZE);
+  ctx.shadowBlur = 0;
+}
+
+function loop(ts) {
+  if (state !== 'playing') return;
+  if (startTime === null) startTime = ts;
+  const dt = lastTime === null ? 16 : Math.min(ts - lastTime, 50);
+  lastTime = ts;
+
+  update(dt);
+  if (state === 'playing') { // might have ended in update
+    draw();
+    animId = requestAnimationFrame(loop);
+  }
+}
+
+// ─── Game state transitions ───────────────────────────────────────────────────
+
+function startGame() {
+  overlay.style.display = 'none';
+  initGame();
+  state = 'playing';
+  animId = requestAnimationFrame(loop);
+
+  // Announce wave 1
+  waveAnnounce.textContent = 'WAVE 1';
+  waveAnnounce.style.opacity = '1';
+  setTimeout(() => { waveAnnounce.style.opacity = '0'; }, 1400);
+}
+
+function endGame() {
+  state = 'dead';
+  cancelAnimationFrame(animId);
+  draw(); // final frame
+
+  const seconds = Math.floor(elapsed / 1000);
+  overlay.className = '';
+  overlay.innerHTML = `
+    <h1>YOU DIED</h1>
+    <p class="score-line">Survived: ${seconds}s &nbsp;|&nbsp; Wave: ${wave}</p>
+    <p>Score: <strong style="color:#ff0">${seconds * 10 + (wave - 1) * 50}</strong></p>
+    <button id="start-btn">PLAY AGAIN</button>
+  `;
+  overlay.style.display = 'flex';
+  document.getElementById('start-btn').addEventListener('click', startGame);
+}
+
+// ─── Input ────────────────────────────────────────────────────────────────────
+
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  // Prevent page scroll with arrow keys
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+  }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+startBtn.addEventListener('click', startGame);
+
+// Initial draw so canvas isn't blank behind overlay
+ctx.fillStyle = '#111';
+ctx.fillRect(0, 0, W, H);
+</script>
+</body>
+</html>
