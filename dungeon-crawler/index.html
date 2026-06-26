@@ -36,11 +36,7 @@
     border-radius: 4px;
     overflow: hidden;
   }
-  #dash-bar-fill {
-    height: 100%;
-    background: #0af;
-    width: 100%;
-  }
+  #dash-bar-fill { height: 100%; background: #0af; width: 100%; }
   #speed-indicator {
     font-size: 13px;
     color: #0ff;
@@ -53,15 +49,21 @@
     display: block;
     image-rendering: pixelated;
   }
-  #overlay {
+
+  /* ── Shared overlay base ── */
+  .screen {
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.85);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 18px;
+  }
+
+  /* ── Start / Death overlay ── */
+  #overlay {
+    background: rgba(0,0,0,0.85);
   }
   #overlay h1 {
     font-size: 52px;
@@ -72,11 +74,30 @@
   #overlay.start h1 { color: #fff; text-shadow: 0 0 20px #fff; }
   #overlay p { font-size: 17px; color: #aaa; letter-spacing: 2px; }
   #overlay .score-line { font-size: 26px; color: #ff0; letter-spacing: 3px; }
-  #overlay button {
-    margin-top: 10px;
-    padding: 14px 40px;
+
+  /* ── Pause overlay ── */
+  #pause-overlay {
+    background: rgba(0,0,0,0.72);
+    display: none;
+  }
+  #pause-overlay h2 {
+    font-size: 54px;
+    letter-spacing: 8px;
+    color: #fff;
+    text-shadow: 0 0 24px #fff;
+  }
+  #pause-overlay p { font-size: 15px; color: #555; letter-spacing: 2px; }
+  #pause-overlay .btn-row {
+    display: flex;
+    gap: 20px;
+    margin-top: 8px;
+  }
+
+  /* ── Shared button ── */
+  .btn {
+    padding: 13px 36px;
     font-family: inherit;
-    font-size: 18px;
+    font-size: 17px;
     letter-spacing: 3px;
     text-transform: uppercase;
     background: transparent;
@@ -85,7 +106,10 @@
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
-  #overlay button:hover { background: #fff; color: #000; }
+  .btn:hover { background: #fff; color: #000; }
+  .btn.danger { border-color: #e00; color: #e00; }
+  .btn.danger:hover { background: #e00; color: #fff; }
+
   #wave-announce {
     position: fixed;
     top: 50%;
@@ -112,29 +136,41 @@
   <div id="dash-bar-wrap"><span>Dash </span><div id="dash-bar"><div id="dash-bar-fill"></div></div></div>
   <div id="speed-indicator">SPEED!</div>
 </div>
+
 <canvas id="canvas"></canvas>
 <div id="wave-announce"></div>
 
-<div id="overlay" class="start">
+<!-- Start / Death overlay -->
+<div id="overlay" class="screen start">
   <h1>DUNGEON CRAWLER</h1>
-  <p>WASD to Move &bull; SPACE to Dash</p>
+  <p>WASD to Move &bull; SPACE to Dash &bull; ESC / P to Pause</p>
   <p>Lure enemies into <span style="color:#f44">RED PILLARS</span> to destroy them</p>
   <p style="color:#fa0; font-size:14px">Coins = Score &bull; Cyan = Speed Boost</p>
   <p style="color:#555; font-size:13px">White = You &bull; Red Square = Enemy &bull; Gray = Rock &bull; Flashing = Warning</p>
-  <button id="start-btn">START GAME</button>
+  <button class="btn" id="start-btn">START GAME</button>
+</div>
+
+<!-- Pause overlay -->
+<div id="pause-overlay" class="screen">
+  <h2>PAUSED</h2>
+  <p>ESC or P to resume</p>
+  <div class="btn-row">
+    <button class="btn" id="resume-btn">RESUME</button>
+    <button class="btn danger" id="quit-btn">QUIT TO MENU</button>
+  </div>
 </div>
 
 <script>
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
-const startBtn = document.getElementById('start-btn');
-const timeDisplay = document.getElementById('time-display');
-const waveDisplay = document.getElementById('wave-display');
+const canvas       = document.getElementById('canvas');
+const ctx          = canvas.getContext('2d');
+const overlay      = document.getElementById('overlay');
+const pauseOverlay = document.getElementById('pause-overlay');
+const timeDisplay  = document.getElementById('time-display');
+const waveDisplay  = document.getElementById('wave-display');
 const enemyDisplay = document.getElementById('enemy-display');
 const scoreDisplay = document.getElementById('score-display');
 const waveAnnounce = document.getElementById('wave-announce');
-const dashBarFill = document.getElementById('dash-bar-fill');
+const dashBarFill  = document.getElementById('dash-bar-fill');
 const speedIndicator = document.getElementById('speed-indicator');
 
 const TILE = 32;
@@ -142,36 +178,36 @@ const COLS = 25;
 const ROWS = 20;
 const W = COLS * TILE;
 const H = ROWS * TILE;
-canvas.width = W;
+canvas.width  = W;
 canvas.height = H;
 
-const PLAYER_SPEED     = 3.2;
-const PLAYER_SIZE      = 22;
-const ENEMY_SIZE       = 20;
-const ROCK_SIZE        = TILE - 4;
-const ENEMY_BASE_SPEED = 1.3;
-const POWERUP_SIZE     = 14;
+const PLAYER_SPEED      = 3.2;
+const PLAYER_SIZE       = 22;
+const ENEMY_SIZE        = 20;
+const ROCK_SIZE         = TILE - 4;
+const ENEMY_BASE_SPEED  = 1.3;
+const POWERUP_SIZE      = 14;
 
 const DASH_SPEED     = 15;
-const DASH_DURATION  = 150;  // ms
-const DASH_COOLDOWN  = 2200; // ms
+const DASH_DURATION  = 150;   // ms
+const DASH_COOLDOWN  = 2200;  // ms
 
-const RED_PILLAR_INTERVAL = 8000; // ms between triggers
-const RED_WARN_DURATION   = 1200; // ms of flashing before going red
+const RED_PILLAR_INTERVAL = 7000;  // ms — new pillar turns red every 7s
+const RED_WARN_DURATION   = 1200;  // ms of orange warning flash before going red
 const SPEED_BOOST_DURATION = 5000; // ms
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
-let state = 'menu';
+let state = 'menu'; // menu | playing | paused | dead
 let player, enemies, rocks, powerups, keys;
 let startTime, lastTime, elapsed, wave, animId, score;
-let redPillarTimer, redPillarQueue, pendingRedPillar;
+let redPillarTimer, pendingRedPillar;
 let dashCooldown, dashTimer, dashActive, dashDx, dashDy, dashTrail;
 let speedBoostTimer;
 
 // ─── Utilities ───────────────────────────────────────────────────────────────
 
-function rand(min, max) { return Math.random() * (max - min) + min; }
+function rand(min, max)    { return Math.random() * (max - min) + min; }
 function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
 
 function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
@@ -179,34 +215,28 @@ function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
 }
 
 function isFreeOfRocks(x, y, size, rockList) {
-  for (const r of rockList) {
+  for (const r of rockList)
     if (rectOverlap(x, y, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) return false;
-  }
   return true;
 }
 
 function moveWithSlide(entity, dx, dy, size, rockList) {
-  let nx = entity.x + dx;
-  let ny = entity.y + dy;
-  nx = Math.max(0, Math.min(W - size, nx));
-  ny = Math.max(0, Math.min(H - size, ny));
+  let nx = Math.max(0, Math.min(W - size, entity.x + dx));
+  let ny = Math.max(0, Math.min(H - size, entity.y + dy));
 
   let blocked = false;
-  for (const r of rockList) {
+  for (const r of rockList)
     if (rectOverlap(nx, ny, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) { blocked = true; break; }
-  }
   if (!blocked) { entity.x = nx; entity.y = ny; return; }
 
   let bx = false;
-  for (const r of rockList) {
+  for (const r of rockList)
     if (rectOverlap(nx, entity.y, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) { bx = true; break; }
-  }
   if (!bx) entity.x = nx;
 
   let by2 = false;
-  for (const r of rockList) {
+  for (const r of rockList)
     if (rectOverlap(entity.x, ny, size, size, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) { by2 = true; break; }
-  }
   if (!by2) entity.y = ny;
 }
 
@@ -255,47 +285,36 @@ function spawnPowerups() {
     const ddx = x - player.x, ddy = y - player.y;
     if (Math.sqrt(ddx * ddx + ddy * ddy) < 80) continue;
     if (!isFreeOfRocks(x, y, POWERUP_SIZE, rocks)) continue;
-    const type = Math.random() < 0.3 ? 'speed' : 'coin';
-    list.push({ x, y, type, pulse: rand(0, Math.PI * 2) });
+    list.push({ x, y, type: Math.random() < 0.3 ? 'speed' : 'coin', pulse: rand(0, Math.PI * 2) });
   }
   return list;
 }
 
 // ─── Red pillar system ────────────────────────────────────────────────────────
-
-function maxRedPillars() {
-  if (wave <= 3) return 1;
-  if (wave <= 7) return 2;
-  return 3;
-}
+// Pillars only ever go red, never deactivate during a wave.
+// Every 7s a fresh pillar begins flashing → turns red.
+// All revert to gray at the start of the next wave.
 
 function triggerRedPillar() {
   const candidates = rocks
     .map((r, i) => i)
     .filter(i => !rocks[i].red && (!pendingRedPillar || i !== pendingRedPillar.index));
-  if (candidates.length === 0) return;
+  if (candidates.length === 0) return; // all already red
   const idx = candidates[Math.floor(Math.random() * candidates.length)];
   rocks[idx].warn = true;
   pendingRedPillar = { index: idx, warnTimer: 0 };
 }
 
 function activateRedPillar(idx) {
-  const max = maxRedPillars();
-  if (redPillarQueue.length >= max) {
-    const old = redPillarQueue.shift();
-    rocks[old].red = false;
-  }
-  rocks[idx].red = true;
+  rocks[idx].red  = true;
   rocks[idx].warn = false;
-  redPillarQueue.push(idx);
   pendingRedPillar = null;
 }
 
 function clearRedPillars() {
   for (const r of rocks) { r.red = false; r.warn = false; }
-  redPillarQueue = [];
   pendingRedPillar = null;
-  redPillarTimer = 0;
+  redPillarTimer   = 0;
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
@@ -309,17 +328,17 @@ function initGame() {
   player = { x: W / 2 - PLAYER_SIZE / 2, y: H / 2 - PLAYER_SIZE / 2, lastDx: 1, lastDy: 0 };
 
   rocks    = spawnRocks();
-  enemies  = spawnEnemies(5 + wave);  // wave 1 = 6 enemies
+  enemies  = spawnEnemies(5 + wave); // wave 1 = 6 enemies
   powerups = spawnPowerups();
 
   clearRedPillars();
 
-  dashCooldown   = 0;
-  dashTimer      = 0;
-  dashActive     = false;
-  dashDx         = 1;
-  dashDy         = 0;
-  dashTrail      = [];
+  dashCooldown    = 0;
+  dashTimer       = 0;
+  dashActive      = false;
+  dashDx          = 1;
+  dashDy          = 0;
+  dashTrail       = [];
   speedBoostTimer = 0;
 
   startTime = null;
@@ -331,10 +350,10 @@ function initGame() {
 function nextWave() {
   wave++;
   clearRedPillars();
-  enemies  = spawnEnemies(5 + wave);  // wave N = 5+N enemies
+  enemies  = spawnEnemies(5 + wave); // wave N = 5+N enemies
   powerups = spawnPowerups();
 
-  waveAnnounce.textContent = `WAVE ${wave}`;
+  waveAnnounce.textContent   = `WAVE ${wave}`;
   waveAnnounce.style.opacity = '1';
   setTimeout(() => { waveAnnounce.style.opacity = '0'; }, 1500);
 }
@@ -342,7 +361,7 @@ function nextWave() {
 // ─── Update ───────────────────────────────────────────────────────────────────
 
 function update(dt) {
-  // ── Player input direction
+  // ── Player input
   let dx = 0, dy = 0;
   if (keys['w'] || keys['arrowup'])    dy -= 1;
   if (keys['s'] || keys['arrowdown'])  dy += 1;
@@ -353,15 +372,15 @@ function update(dt) {
 
   // ── Dash activation
   if (keys[' '] && !dashActive && dashCooldown <= 0) {
-    dashDx     = player.lastDx;
-    dashDy     = player.lastDy;
-    const len  = Math.sqrt(dashDx * dashDx + dashDy * dashDy);
-    dashDx    /= len || 1;
-    dashDy    /= len || 1;
-    dashTimer  = DASH_DURATION;
-    dashActive = true;
+    dashDx       = player.lastDx;
+    dashDy       = player.lastDy;
+    const len    = Math.sqrt(dashDx * dashDx + dashDy * dashDy) || 1;
+    dashDx      /= len;
+    dashDy      /= len;
+    dashTimer    = DASH_DURATION;
+    dashActive   = true;
     dashCooldown = DASH_COOLDOWN;
-    keys[' '] = false;
+    keys[' ']    = false;
   }
 
   // ── Dash movement
@@ -382,23 +401,20 @@ function update(dt) {
     if (dashTrail[i].alpha <= 0) dashTrail.splice(i, 1);
   }
 
-  // ── Speed boost timer
+  // ── Speed boost
   speedBoostTimer = Math.max(0, speedBoostTimer - dt);
   speedIndicator.style.display = speedBoostTimer > 0 ? 'block' : 'none';
 
-  // ── Red pillar timer
+  // ── Red pillar escalation: every 7s a new pillar starts warning → goes red
   redPillarTimer += dt;
   if (redPillarTimer >= RED_PILLAR_INTERVAL && !pendingRedPillar) {
     redPillarTimer = 0;
     triggerRedPillar();
   }
-
-  // ── Pending red pillar warning phase
   if (pendingRedPillar) {
     pendingRedPillar.warnTimer += dt;
-    if (pendingRedPillar.warnTimer >= RED_WARN_DURATION) {
+    if (pendingRedPillar.warnTimer >= RED_WARN_DURATION)
       activateRedPillar(pendingRedPillar.index);
-    }
   }
 
   // ── Player vs red pillars
@@ -414,13 +430,13 @@ function update(dt) {
     const p = powerups[i];
     p.pulse = (p.pulse + dt * 0.004) % (Math.PI * 2);
     if (rectOverlap(player.x, player.y, PLAYER_SIZE, PLAYER_SIZE, p.x, p.y, POWERUP_SIZE, POWERUP_SIZE)) {
-      if (p.type === 'coin')  { score += 50; }
+      if (p.type === 'coin')  score += 50;
       if (p.type === 'speed') { speedBoostTimer = SPEED_BOOST_DURATION; score += 25; }
       powerups.splice(i, 1);
     }
   }
 
-  // ── Enemy AI + collisions
+  // ── Enemy AI + kill detection
   const dead = new Set();
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
@@ -438,16 +454,14 @@ function update(dt) {
     for (const r of rocks) {
       if (!r.red) continue;
       if (rectOverlap(e.x, e.y, ENEMY_SIZE, ENEMY_SIZE, r.x, r.y, ROCK_SIZE, ROCK_SIZE)) {
-        dead.add(i);
-        score += 100;
-        break;
+        dead.add(i); score += 100; break;
       }
     }
   }
 
   if (dead.size > 0) enemies = enemies.filter((_, i) => !dead.has(i));
 
-  // ── Wave complete when all enemies dead
+  // ── Wave ends when all enemies are dead
   if (enemies.length === 0) nextWave();
 
   // ── HUD
@@ -479,10 +493,10 @@ function draw() {
 
   // Dash trail
   for (const t of dashTrail) {
-    ctx.globalAlpha  = t.alpha;
-    ctx.shadowColor  = '#0af';
-    ctx.shadowBlur   = 10;
-    ctx.fillStyle    = '#00aaff';
+    ctx.globalAlpha = t.alpha;
+    ctx.shadowColor = '#0af';
+    ctx.shadowBlur  = 10;
+    ctx.fillStyle   = '#00aaff';
     ctx.fillRect(t.x + 3, t.y + 3, PLAYER_SIZE - 6, PLAYER_SIZE - 6);
   }
   ctx.globalAlpha = 1;
@@ -509,7 +523,7 @@ function draw() {
       if (flash) {
         ctx.shadowColor = '#f50';
         ctx.shadowBlur  = 10;
-        ctx.fillStyle   = '#ff550044';
+        ctx.fillStyle   = 'rgba(255,85,0,0.26)';
         ctx.fillRect(r.x, r.y, ROCK_SIZE, ROCK_SIZE);
         ctx.shadowBlur = 0;
       }
@@ -544,8 +558,7 @@ function draw() {
       ctx.shadowBlur  = 14;
       ctx.fillStyle   = '#00dddd';
       ctx.fillRect(p.x, p.y + bob, POWERUP_SIZE, POWERUP_SIZE);
-      // lightning bolt
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fff';
       ctx.beginPath();
       ctx.moveTo(p.x + POWERUP_SIZE * 0.62, p.y + bob + 2);
       ctx.lineTo(p.x + POWERUP_SIZE * 0.28, p.y + bob + POWERUP_SIZE * 0.54);
@@ -597,9 +610,46 @@ function startGame() {
   initGame();
   state  = 'playing';
   animId = requestAnimationFrame(loop);
-  waveAnnounce.textContent = 'WAVE 1';
+  waveAnnounce.textContent   = 'WAVE 1';
   waveAnnounce.style.opacity = '1';
   setTimeout(() => { waveAnnounce.style.opacity = '0'; }, 1500);
+}
+
+function pauseGame() {
+  state    = 'paused';
+  lastTime = null; // prevent dt spike on resume
+  cancelAnimationFrame(animId);
+  pauseOverlay.style.display = 'flex';
+  draw(); // freeze last frame visible under overlay
+}
+
+function resumeGame() {
+  state = 'playing';
+  pauseOverlay.style.display = 'none';
+  animId = requestAnimationFrame(loop);
+}
+
+function quitToMenu() {
+  state = 'menu';
+  cancelAnimationFrame(animId);
+  pauseOverlay.style.display   = 'none';
+  speedIndicator.style.display = 'none';
+  waveAnnounce.style.opacity   = '0';
+
+  overlay.className = 'screen start';
+  overlay.innerHTML = `
+    <h1>DUNGEON CRAWLER</h1>
+    <p>WASD to Move &bull; SPACE to Dash &bull; ESC / P to Pause</p>
+    <p>Lure enemies into <span style="color:#f44">RED PILLARS</span> to destroy them</p>
+    <p style="color:#fa0; font-size:14px">Coins = Score &bull; Cyan = Speed Boost</p>
+    <p style="color:#555; font-size:13px">White = You &bull; Red Square = Enemy &bull; Gray = Rock &bull; Flashing = Warning</p>
+    <button class="btn" id="start-btn">START GAME</button>
+  `;
+  overlay.style.display = 'flex';
+  document.getElementById('start-btn').addEventListener('click', startGame);
+
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, W, H);
 }
 
 function endGame() {
@@ -607,14 +657,16 @@ function endGame() {
   cancelAnimationFrame(animId);
   draw();
   speedIndicator.style.display = 'none';
-  const seconds = Math.floor(elapsed / 1000);
+
+  const seconds    = Math.floor(elapsed / 1000);
   const finalScore = score + seconds * 5 + (wave - 1) * 50;
-  overlay.className = '';
+
+  overlay.className = 'screen';
   overlay.innerHTML = `
     <h1>YOU DIED</h1>
     <p class="score-line">Survived: ${seconds}s &nbsp;|&nbsp; Wave: ${wave}</p>
     <p>Score: <strong style="color:#ff0">${finalScore}</strong></p>
-    <button id="start-btn">PLAY AGAIN</button>
+    <button class="btn" id="start-btn">PLAY AGAIN</button>
   `;
   overlay.style.display = 'flex';
   document.getElementById('start-btn').addEventListener('click', startGame);
@@ -624,15 +676,22 @@ function endGame() {
 
 window.addEventListener('keydown', e => {
   const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
-  keys[k] = true;
+  if (keys) keys[k] = true;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+
+  if (k === 'escape' || k === 'p') {
+    if (state === 'playing') pauseGame();
+    else if (state === 'paused') resumeGame();
+  }
 });
 window.addEventListener('keyup', e => {
   const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
-  keys[k] = false;
+  if (keys) keys[k] = false;
 });
 
-startBtn.addEventListener('click', startGame);
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('resume-btn').addEventListener('click', resumeGame);
+document.getElementById('quit-btn').addEventListener('click', quitToMenu);
 
 ctx.fillStyle = '#111';
 ctx.fillRect(0, 0, W, H);
