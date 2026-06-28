@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0D1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Market Ascent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Animated cityscape background -->
+<div id="cityscape" class="cityscape stage-street">
+  <div class="city-stars"></div>
+  <div class="city-layer city-back"></div>
+  <div class="city-layer city-mid"></div>
+  <div class="city-layer city-front"></div>
+  <div class="city-glow"></div>
+</div>
+
+<!-- App wrapper -->
+<div id="app">
+
+  <!-- Header -->
+  <header id="header">
+    <div id="character-portrait" class="character hoodie"></div>
+    <div id="header-center">
+      <div id="networth-label">NET WORTH</div>
+      <div id="networth-value">$500.00</div>
+      <div id="networth-change" class="change-neutral">+$0.00</div>
+    </div>
+    <div id="header-right">
+      <div id="rank-badge" class="rank-badge tier-bronze">ROOKIE</div>
+      <div id="rank-progress-bar"><div id="rank-progress-fill"></div></div>
+      <div id="cash-display">Cash: $500.00</div>
+    </div>
+  </header>
+
+  <!-- News ticker -->
+  <div id="news-ticker-bar">
+    <span class="ticker-label">LIVE</span>
+    <div id="ticker-track"><div id="ticker-content">Market Ascent — Loading market data...</div></div>
+  </div>
+
+  <!-- Asset class tabs -->
+  <div id="class-tab-bar">
+    <button class="class-tab active" data-class="stocks">Stocks</button>
+    <button class="class-tab locked" data-class="crypto">Crypto 🔒</button>
+    <button class="class-tab locked" data-class="real_estate">Real Estate 🔒</button>
+    <button class="class-tab locked" data-class="startups">Startups 🔒</button>
+    <button class="class-tab locked" data-class="commodities">Commodities 🔒</button>
+  </div>
+
+  <!-- Main content -->
+  <main id="main-content">
+
+    <!-- Market Tab -->
+    <section id="tab-market" class="tab-content active">
+      <div id="market-list" class="asset-list"></div>
+    </section>
+
+    <!-- Portfolio Tab -->
+    <section id="tab-portfolio" class="tab-content">
+      <div id="portfolio-summary">
+        <div class="summary-card">
+          <div class="summary-label">Portfolio Value</div>
+          <div class="summary-value" id="portfolio-total">$500.00</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Passive Income</div>
+          <div class="summary-value green" id="portfolio-income">$0.00/min</div>
+        </div>
+      </div>
+      <div id="portfolio-list" class="asset-list"></div>
+      <div id="empty-portfolio" class="empty-state">
+        <div class="empty-icon">📊</div>
+        <div class="empty-text">No assets yet.<br>Go to Market to start investing.</div>
+      </div>
+    </section>
+
+    <!-- News Tab -->
+    <section id="tab-news" class="tab-content">
+      <div id="news-list"></div>
+    </section>
+
+    <!-- Stats Tab -->
+    <section id="tab-stats" class="tab-content">
+      <div id="stats-content">
+        <div class="stats-section">
+          <h3 class="stats-title">Net Worth History</h3>
+          <div class="chart-wrap">
+            <canvas id="networth-chart"></canvas>
+          </div>
+        </div>
+        <div class="stats-section">
+          <h3 class="stats-title">Your Stats</h3>
+          <div id="game-stats"></div>
+        </div>
+        <div class="stats-section">
+          <h3 class="stats-title">Achievements</h3>
+          <div id="achievements-list"></div>
+        </div>
+        <div id="prestige-section">
+          <button id="prestige-btn" class="prestige-button" style="display:none">
+            ⭐ PRESTIGE RESET — Start Over, Keep Your Legacy
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom navigation -->
+  <nav id="bottom-nav">
+    <button class="nav-btn active" data-tab="market">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">Market</span>
+    </button>
+    <button class="nav-btn" data-tab="portfolio">
+      <span class="nav-icon">💼</span>
+      <span class="nav-label">Portfolio</span>
+    </button>
+    <button class="nav-btn" data-tab="news">
+      <span class="nav-icon">📰</span>
+      <span class="nav-label">News</span>
+    </button>
+    <button class="nav-btn" data-tab="stats">
+      <span class="nav-icon">📈</span>
+      <span class="nav-label">Stats</span>
+    </button>
+  </nav>
+
+</div><!-- /app -->
+
+<!-- ── Breaking news popup ─────────────────────────────────── -->
+<div id="news-popup" class="news-popup severity-positive">
+  <div class="popup-icon">📈</div>
+  <div class="popup-body">
+    <div class="popup-headline"></div>
+    <div class="popup-detail"></div>
+  </div>
+</div>
+
+<!-- ── Toast container ────────────────────────────────────── -->
+<div id="toast-container"></div>
+
+<!-- ── Trade bottom sheet ─────────────────────────────────── -->
+<div id="trade-sheet" class="bottom-sheet hidden">
+  <div class="sheet-overlay"></div>
+  <div class="sheet-content">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div id="sheet-title">Buy Asset</div>
+      <button class="sheet-close" aria-label="Close">✕</button>
+    </div>
+    <div id="sheet-asset-info">
+      <div id="sheet-asset-name" class="sheet-asset-name"></div>
+      <div id="sheet-asset-price" class="sheet-asset-price"></div>
+    </div>
+    <div id="trade-available" class="trade-available"></div>
+    <input type="range" id="trade-slider" min="0" max="100" value="25" step="1">
+    <div class="quick-amounts">
+      <button class="quick-btn" data-pct="0.25">25%</button>
+      <button class="quick-btn" data-pct="0.50">50%</button>
+      <button class="quick-btn" data-pct="0.75">75%</button>
+      <button class="quick-btn" data-pct="1.0">MAX</button>
+    </div>
+    <div id="trade-amount" class="trade-total">$0.00</div>
+    <div id="trade-shares-label" class="trade-shares"></div>
+    <button id="confirm-trade" class="cta-button buy-color">Confirm Buy</button>
+  </div>
+</div>
+
+<!-- ── Story modal ────────────────────────────────────────── -->
+<div id="story-modal" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content story-content">
+    <div id="story-title" class="story-title"></div>
+    <div id="story-text" class="story-text"></div>
+    <button class="modal-close-btn cta-button">Continue →</button>
+  </div>
+</div>
+
+<!-- ── Milestone modal ────────────────────────────────────── -->
+<div id="milestone-modal" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content milestone-content">
+    <div id="milestone-particles" class="particles-container"></div>
+    <div id="milestone-title" class="milestone-title">💰 MILESTONE</div>
+    <div id="milestone-value" class="milestone-value"></div>
+    <button class="modal-close-btn cta-button">Keep Going →</button>
+  </div>
+</div>
+
+<!-- ── Rank up modal ──────────────────────────────────────── -->
+<div id="rankup-modal" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content rankup-content">
+    <div class="rankup-icon">🏆</div>
+    <div class="rankup-label">RANK UP!</div>
+    <div id="rankup-tier" class="rankup-tier tier-bronze">ROOKIE</div>
+    <div id="rankup-unlocks" class="rankup-unlocks"></div>
+    <button class="modal-close-btn cta-button">Let's Go →</button>
+  </div>
+</div>
+
+<!-- ── Game over modal ────────────────────────────────────── -->
+<div id="gameover-modal" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content gameover-content">
+    <div class="gameover-icon">📉</div>
+    <h2 class="gameover-title">Market Wiped You Out</h2>
+    <div class="gameover-sub">Portfolio hit zero. Every legend has a bad day.</div>
+    <div id="gameover-stats" class="gameover-stats"></div>
+    <button id="restart-btn" class="cta-button">Start Fresh ($500)</button>
+  </div>
+</div>
+
+<!-- ── Prestige modal ─────────────────────────────────────── -->
+<div id="prestige-modal" class="modal hidden" role="dialog">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content prestige-content">
+    <div class="prestige-icon">⭐</div>
+    <h2 class="prestige-title">PRESTIGE RESET</h2>
+    <div id="prestige-info" class="prestige-info"></div>
+    <div class="prestige-buttons">
+      <button id="prestige-confirm" class="cta-button gold-btn">Reset & Ascend</button>
+      <button id="prestige-cancel" class="cancel-button">Not Yet</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Prestige overlay (shatter effect) ─────────────────── -->
+<div id="prestige-overlay" class="hidden">
+  <canvas id="shatter-canvas"></canvas>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "market-ascent",
+  "version": "1.0.0",
+  "description": "Browser-based investing simulator — mobile-first",
+  "scripts": {
+    "dev": "npx serve . -l 3000",
+    "start": "npx serve . -l 3000"
+  },
+  "license": "MIT"
+}
